@@ -74,6 +74,7 @@ function Main({ email }) {
     if (t212 && store.inv.latest) m.set(t212.id, Number(store.inv.latest.total_value));
     return m;
   }, [accounts, txs, store.inv.latest]);
+  const sentToBroker = useMemo(() => { const c = catByCode.get('INVERSIO'); return c ? -txs.filter((t) => t.category_id === c.id).reduce((a, t) => a + Number(t.amount), 0) : null; }, [txs, catByCode]);
   const total = useMemo(() => [...bal.values()].reduce((s, v) => s + v, 0), [bal]);
   const learned = useMemo(() => buildLearned(txs, catById), [txs, catById]);
   const cur = useMemo(() => summarize(txs, catById, month, account), [txs, catById, month, account]);
@@ -173,7 +174,7 @@ function Main({ email }) {
             <TxTable {...tableProps} pageSizeDefault={50} title="Tots els moviments" />
           </>)}
 
-          {view === 'inversions' && <InvestmentsView inv={store.inv} onRefresh={store.syncInv} onManual={store.addManualSnapshot} />}
+          {view === 'inversions' && <InvestmentsView inv={store.inv} sent={sentToBroker} onRefresh={store.syncInv} onManual={store.addManualSnapshot} />}
 
           {view === 'config' && (
             <SettingsView cats={cats} goal={goal} cycleOn={cycleOn} cutoff={cutoff} netOn={netOn} setSetting={store.setSetting} setBudget={store.setBudget} summaryBudgetTotal={budgetTotal} onLogout={logout} />

@@ -98,7 +98,26 @@ export function InvestmentsMini({ inv, onOpen, onRefresh }) {
   );
 }
 
-export function InvestmentsView({ inv, onRefresh, onManual }) {
+function Reconcile({ s, sent }) {
+  if (!s || sent == null) return null;
+  const total = Number(s.total_value), explained = Number(s.unrealized_pl || 0) + Number(s.realized_pl || 0);
+  const diff = total - sent, gap = diff - explained, ok = Math.abs(gap) <= 5;
+  const rows = [['Enviat des dels teus comptes', eur(sent)], ['Valor actual a Trading 212', eur(total)], ['Resultat real (valor − enviat)', signed(diff)], ['Resultat que explica Trading 212', signed(explained)], ['Sense explicar', signed(gap)]];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Quadra amb el banc?</CardTitle>
+        <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500' : 'border-amber-500/40 bg-amber-500/10 text-amber-500')}>{ok ? 'Quadra' : `Diferència de ${eur(Math.abs(gap))}`}</span>
+      </CardHeader>
+      <CardContent className="space-y-1.5 text-sm">
+        {rows.map(([l, v], i) => <div key={l} className={cn('flex justify-between gap-3', i === rows.length - 1 && 'border-t pt-1.5 font-semibold')}><span className="text-muted-foreground">{l}</span><span className="money num">{v}</span></div>)}
+        {!ok && <p className="pt-1 text-xs text-muted-foreground">Pot ser per comissions o canvi de divisa, dividends, ingressos no registrats o retirades. Si l'última aportació és molt recent, espera uns minuts i actualitza.</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function InvestmentsView({ inv, sent, onRefresh, onManual }) {
   const s = inv.latest;
   const hist = useMemo(() => inv.history.map((h) => ({ t: new Date(h.taken_at).getTime(), Valor: Number(h.total_value), Aportat: Number(h.invested) })), [inv.history]);
   const positions = s?.positions || [];
@@ -130,6 +149,7 @@ export function InvestmentsView({ inv, onRefresh, onManual }) {
             <ManualForm latest={s} onSave={onManual} />
           </CardContent>
         </Card>
+        <Reconcile s={s} sent={sent} />
 
         {positions.length > 0 && (
           <Card>
