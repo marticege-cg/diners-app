@@ -63,8 +63,12 @@ export function MappingModal({ file, onClose, store, accountId }) {
     try { ibanAcc = iban ? Number(localStorage.getItem('diners-iban:' + iban)) || null : null; } catch { /* ignore */ }
     const hay = (meta + ' ' + file.name).toLowerCase();
     const guessAcc = accounts.find((a) => hay.includes(a.name.toLowerCase())) || accounts.find((a) => a.name.toLowerCase().split(' ').some((w) => w.length > 3 && w !== 'compte' && hay.includes(w)));
-    const known = !!(ibanAcc && accounts.some((a) => a.id === ibanAcc)) || !!guessAcc;
-    return { m, dateFmt, numFmt, iban, known, acc: (ibanAcc && accounts.some((a) => a.id === ibanAcc) ? ibanAcc : null) ?? guessAcc?.id ?? (accountId !== 'all' ? accountId : 2) };
+    // Pel contingut: la nòmina i els "Enviament de dine" només passen al Compte general
+    const flat = cleanConcept(rows.map((r) => r.join(' ')).join('\n')).toUpperCase();
+    const general = accounts.find((a) => /general/i.test(a.name));
+    const byContent = general && /NOMINA|ENVIAMENT DE DINE/.test(flat) ? general.id : null;
+    const known = !!(ibanAcc && accounts.some((a) => a.id === ibanAcc)) || !!guessAcc || !!byContent;
+    return { m, dateFmt, numFmt, iban, known, acc: (ibanAcc && accounts.some((a) => a.id === ibanAcc) ? ibanAcc : null) ?? guessAcc?.id ?? byContent ?? (accountId !== 'all' ? accountId : 2) };
   }, []); // eslint-disable-line
 
   const [map, setMap] = useState(init.m);
