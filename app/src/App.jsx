@@ -16,6 +16,7 @@ import { MonthlyBars, Breakdown } from './components/Charts';
 import { InsightsCard } from './components/Insights';
 import { SettingsView } from './components/Settings';
 import { InvestmentsMini, InvestmentsView } from './components/Investments';
+import { Patrimoni } from './components/Patrimoni';
 import { NativeSelect } from './components/ui/input';
 import { Button } from './components/ui/button';
 import { PrivacyToggle } from './lib/privacy';
@@ -120,7 +121,7 @@ function Main({ email }) {
             <div className="grid size-7 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">€</div>
             <div className="min-w-0 flex-1">
               <div className="money num text-base font-semibold leading-tight">{eur(total)}</div>
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Balanç total</div>
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Patrimoni total</div>
             </div>
             <NativeSelect className="h-8 w-[118px] text-xs" value={account} onChange={(e) => setAccount(e.target.value === 'all' ? 'all' : Number(e.target.value))} aria-label="Compte">
               <option value="all">Tots</option>
@@ -152,6 +153,7 @@ function Main({ email }) {
           )}
 
           {view === 'dashboard' && (<>
+            <Patrimoni accounts={accounts} balances={bal} inv={store.inv} account={account} setAccount={setAccount} onOpenInv={() => setView('inversions')} />
             <Kpis cur={cur} prev={prev} goal={goal} />
             <QuickAdd cats={cats} accounts={accounts} account={account} learned={learned} onAdd={store.addTx} />
             {(() => { const cash = accounts.find((a) => a.kind === 'cash'); return cash && <CashCounter account={cash} balance={bal.get(cash.id) ?? 0} catByCode={catByCode} onAdd={store.addTx} />; })()}

@@ -34,7 +34,7 @@ export function useStore(enabled) {
     try {
       const [c, a, st, ins, txs, il, ih] = await Promise.all([
         supabase.from('categories').select('id,code,name,emoji,kind,monthly_budget,sort').order('sort'),
-        supabase.from('accounts').select('id,name,kind,opening_balance').order('id'),
+        supabase.from('accounts').select('id,name,kind,opening_balance,iban').order('id'),
         supabase.from('settings').select('key,value'),
         supabase.from('insights').select('id,kind,title,body,created_at,dismissed').eq('dismissed', false).order('created_at', { ascending: false }).limit(20),
         fetchAllTx(),

@@ -12,6 +12,7 @@ export const NAV = [
 
 const ACC_ICON = { cash: Banknote, invest: TrendingUp, investment: TrendingUp };
 const accIcon = (a) => ACC_ICON[a.kind] || Landmark;
+const isInv = (a) => a.kind === 'invest' || a.kind === 'investment';
 
 export function AccountSelector({ accounts, balances, value, onChange, className }) {
   return (
@@ -54,14 +55,21 @@ export function Sidebar({ view, setView, total, accounts, balances, account, set
       </nav>
 
       <div className="rounded-lg border bg-card p-3">
-        <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">Balanç consolidat</div>
+        <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">Patrimoni total</div>
         <div className="money money-lg num mt-1 text-2xl font-semibold tracking-tight">{eur(total)}</div>
         <div className="mt-0.5 text-[11px] text-muted-foreground">{accounts.length} comptes</div>
       </div>
 
-      <div>
-        <div className="mb-1 px-2 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">Comptes</div>
-        <AccountSelector accounts={accounts} balances={balances} value={account} onChange={setAccount} />
+      <div className="space-y-2">
+        <AccRow active={account === 'all'} onClick={() => setAccount('all')} Icon={Wallet} name="Tots els comptes" amount={null} />
+        {[['Diners disponibles', accounts.filter((a) => !isInv(a))], ['Inversions', accounts.filter(isInv)]].map(([t, list]) => list.length > 0 && (
+          <div key={t}>
+            <div className="mb-0.5 flex items-baseline justify-between px-2 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span>{t}</span><span className="money num normal-case tracking-normal">{eur(list.reduce((s, a) => s + (balances.get(a.id) ?? 0), 0))}</span>
+            </div>
+            {list.map((a) => <AccRow key={a.id} active={account === a.id} onClick={() => setAccount(a.id)} Icon={accIcon(a)} name={a.name} amount={balances.get(a.id)} />)}
+          </div>
+        ))}
       </div>
 
       <div className="mt-auto flex items-center gap-1 border-t pt-3">

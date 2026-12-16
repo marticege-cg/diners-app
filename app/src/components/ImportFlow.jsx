@@ -33,7 +33,7 @@ export function Dropzone({ onFile, compact }) {
         <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg bg-muted', over && 'bg-primary/20 text-primary')}><UploadCloud className="size-5" /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium">{busy ? 'Llegint el fitxer…' : <>Arrossega aquí l'extracte del banc <span className="font-mono text-primary">.csv · .xlsx · .pdf</span></>}</span>
-          <span className="block text-xs text-muted-foreground">o fes clic per triar-lo · et deixaré revisar les columnes abans de desar res</span>
+          <span className="block text-xs text-muted-foreground">o fes clic per triar-lo · el compte es reconeix per l'IBAN i els moviments repetits no es tornen a comptar</span>
           {err && <span className="mt-1 block text-xs text-destructive">{err}</span>}
         </span>
       </button>
@@ -43,6 +43,17 @@ export function Dropzone({ onFile, compact }) {
 }
 
 const sigOf = (headers) => headers.join('|').toLowerCase();
+
+/** Excel de vegades gira dia i mes quan el dia és ≤ 12 (07/12 → 12/07). Si la data cau fora del període de l'extracte i girada hi entra, es gira. */
+function fixSwapped(date, period) {
+  if (!date || !period) return date;
+  const [from, to] = period;
+  if (date >= from && date <= to) return date;
+  const [y, m, d] = date.split('-');
+  if (Number(d) > 12) return date;
+  const sw = `${y}-${d}-${m}`;
+  return sw >= from && sw <= to ? sw : date;
+}
 const loadMap = (sig) => { try { return JSON.parse(localStorage.getItem('diners-map:' + sig) || 'null'); } catch { return null; } };
 const saveMap = (sig, m) => { try { localStorage.setItem('diners-map:' + sig, JSON.stringify(m)); } catch { /* ignore */ } };
 
@@ -59,16 +70,24 @@ export function MappingModal({ file, onClose, store, accountId }) {
     const dateFmt = saved?.dateFmt || guessDateFormat(rows.map((r) => r[m.date]));
     const numFmt = saved?.numFmt || guessNumberFormat(rows.map((r) => r[m.amount >= 0 ? m.amount : m.debit >= 0 ? m.debit : m.credit]));
     const iban = (meta.replace(/\s+/g, '').match(/ES\d{22}/i) || [])[0]?.toUpperCase() || null;
+    // 1) L'IBAN de l'extracte, desat a cada compte de la base de dades: és la regla que mana
+    const dbAcc = iban ? accounts.find((a) => (a.iban || '').replace(/\s+/g, '').toUpperCase() === iban) : null;
+    // 2) Pel contingut: la nòmina, els "Traspas" que entren i els "Enviament de dine" són del Compte general
+    const general = accounts.find((a) => /general/i.test(a.name));
+    const generalCell = (c) => { const k = normConcept(c); return k.startsWith('NOMINA') || k.startsWith('ENVIAMENT DE DINE') || k === 'TRASPAS'; };
+    const byContent = general && rows.some((r) => r.some(generalCell)) ? general.id : null;
+    // 3) El que es va triar en aquest mòbil per aquest IBAN, i 4) el nom del fitxer
     let ibanAcc = null;
     try { ibanAcc = iban ? Number(localStorage.getItem('diners-iban:' + iban)) || null : null; } catch { /* ignore */ }
+    if (ibanAcc && !accounts.some((a) => a.id === ibanAcc)) ibanAcc = null;
     const hay = (meta + ' ' + file.name).toLowerCase();
     const guessAcc = accounts.find((a) => hay.includes(a.name.toLowerCase())) || accounts.find((a) => a.name.toLowerCase().split(' ').some((w) => w.length > 3 && w !== 'compte' && hay.includes(w)));
-    // Pel contingut: la nòmina i els "Enviament de dine" només passen al Compte general
-    const flat = cleanConcept(rows.map((r) => r.join(' ')).join('\n')).toUpperCase();
-    const general = accounts.find((a) => /general/i.test(a.name));
-    const byContent = general && /NOMINA|ENVIAMENT DE DINE/.test(flat) ? general.id : null;
-    const known = !!(ibanAcc && accounts.some((a) => a.id === ibanAcc)) || !!guessAcc || !!byContent;
-    return { m, dateFmt, numFmt, iban, known, acc: (ibanAcc && accounts.some((a) => a.id === ibanAcc) ? ibanAcc : null) ?? guessAcc?.id ?? byContent ?? (accountId !== 'all' ? accountId : 2) };
+    const acc = dbAcc?.id ?? byContent ?? ibanAcc ?? guessAcc?.id ?? (accountId !== 'all' ? accountId : accounts.find((a) => a.kind === 'bank' && a.id !== general?.id)?.id ?? accounts[0]?.id);
+    const known = !!dbAcc || !!byContent || !!ibanAcc || !!guessAcc;
+    // Període de l'extracte (per corregir dates amb el dia i el mes girats)
+    const pm = meta.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\s*-\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+    const period = pm ? [`${pm[3]}-${pm[2].padStart(2, '0')}-${pm[1].padStart(2, '0')}`, `${pm[6]}-${pm[5].padStart(2, '0')}-${pm[4].padStart(2, '0')}`] : null;
+    return { m, dateFmt, numFmt, iban, known, acc, period };
   }, []); // eslint-disable-line
 
   const [map, setMap] = useState(init.m);
@@ -83,11 +102,19 @@ export function MappingModal({ file, onClose, store, accountId }) {
   const [result, setResult] = useState(null);
 
   const learned = useMemo(() => store.learned, [store.learned]);
+  // Moviments que ja hi són: al compte triat i, com a xarxa de seguretat, als altres comptes de banc
+  // (si un extracte s'havia pujat al compte equivocat, no es torna a comptar)
   const existing = useMemo(() => {
-    const m = new Map();
-    for (const t of txs) if (t.account_id === Number(acc)) { const k = `${t.tx_date}|${normConcept(t.concept)}|${Math.round(t.amount * 100)}`; m.set(k, (m.get(k) || 0) + 1); }
-    return m;
-  }, [txs, acc]);
+    const own = new Map(), other = new Map();
+    const banks = new Set(accounts.filter((a) => a.kind === 'bank').map((a) => a.id));
+    for (const t of txs) {
+      if (t._sync === 'error') continue;
+      const k = `${t.tx_date}|${normConcept(t.concept)}|${Math.round(t.amount * 100)}`;
+      const m = t.account_id === Number(acc) ? own : banks.has(t.account_id) ? other : null;
+      if (m) m.set(k, (m.get(k) || 0) + 1);
+    }
+    return { own, other };
+  }, [txs, acc, accounts]);
 
   // Entrades manuals (entrada ràpida) que el banc ja ha reportat: mateix compte, mateix import i data igual o ±1 dia
   const manualPool = useMemo(() => txs.filter((t) => t.source === 'manual' && t.account_id === Number(acc)), [txs, acc]);
@@ -99,7 +126,9 @@ export function MappingModal({ file, onClose, store, accountId }) {
     const out = [];
     let invalid = 0;
     rows.forEach((r, i) => {
-      const date = map.date >= 0 ? parseDate(r[map.date], dateFmt) : null;
+      let date = map.date >= 0 ? parseDate(r[map.date], dateFmt) : null;
+      if (!date && map.date >= 0) date = parseDate(r[map.date], dateFmt === 'ymd' ? 'dmy' : 'ymd'); // fitxers amb formats barrejats
+      date = fixSwapped(date, init.period);
       let amount = null;
       if (map.amount >= 0) amount = parseAmount(r[map.amount], numFmt);
       else {
@@ -111,7 +140,7 @@ export function MappingModal({ file, onClose, store, accountId }) {
       if (invert) amount = -amount;
       const key = `${date}|${normConcept(concept)}|${Math.round(amount * 100)}`;
       const n = (seen.get(key) || 0) + 1; seen.set(key, n);
-      const dup = n <= (existing.get(key) || 0);
+      const dup = n <= (existing.own.get(key) || 0) + (existing.other.get(key) || 0);
       const cz = categorize(concept, amount, learned);
       let replaces = null;
       if (!dup) {

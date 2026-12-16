@@ -28,7 +28,7 @@ export function cleanConcept(s) {
   }
   return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u0080-\u009f\uFFFD]/g, '').replace(/\s+/g, ' ').trim();
 }
-export const normConcept = (s) => cleanConcept(s).toUpperCase();
+export const normConcept = (s) => cleanConcept(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
 /** Mapa concepte -> codi de categoria més freqüent, après de l'historial ja revisat. */
 export function buildLearned(txs, catById) {
